@@ -11,6 +11,7 @@ Never break existing rankings. Data format changes must be additive and backward
 - Kept gallery photos: separate IndexedDB `imageRankerPhotos` → `ph` (`{k,b,n,p,g,h?,r?}`, 1600px JPEG copies; `h` = look-alike fingerprint, `r` = aspect) so picked photos survive closing the app (`keepPhotos`, `restoreGallery`, pref `KEEP_GALLERY`). Never touches the rankings DB.
 - Every photo once: exact repeats skipped on add (same key); re-encoded look-alikes dropped while saving copies (`printOf`, `findTwin`, `KEEP.DUP_BITS/DUP_COLOR`); old copies get fingerprints once (`backfillPrints`, keeps the most-played twin). Played rating records are never deleted.
 - Saving copies holds a screen wake lock; `localStorage imageRanker.keepPending` → "Saving was interrupted" card next launch.
+- iOS safe area: no `viewport-fit=cover` + solid `black` status bar, so iOS keeps the page clear of notch, status bar and home bar (env() insets stay as a guard). Do not switch back to cover/translucent.
 - Home-screen app: `manifest.webmanifest`, `sw.js` (network-first offline cache), `icon-*.png`, `index.html` redirect. The HTML still works alone from disk.
 - `blank()` defines the DB shape: `img` (key → `{id,r,g,w,l,c?,q?,x?,p?}`), `m` match log `[winnerId, loserId, modeIdx, unixSec, q?]`, `cats` (`{id,name,color,g?:'t'}` — `g:'t'` = theme, else subject), `questions`, `fame`, `brackets`, `settings`, `paths`.
 - Image key: folders `name|size|lastModified`; phone gallery `g|size|sha256(first 256KB)`.
