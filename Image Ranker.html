@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>Image Ranker</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0e11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ranker">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{--bg:#0d0e11;--panel:#16181d;--line:#262a31;--text:#ecebe6;--mute:#878c95;--acc:#ffcc33;--win:#5be38f;--lose:#ff5d5d}
 *{box-sizing:border-box}
@@ -441,6 +449,11 @@ nav button.on,header>button.on{background:var(--text);color:#0b0b0d}
   #stats{grid-template-columns:1fr;padding:8px}.fact.wide{grid-column:auto;overflow-x:auto}
   .grid9{width:100%}.overlay img{max-width:80vw}
 }
+/* notch + home indicator (home-screen app, viewport-fit=cover) */
+header{height:calc(56px + env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px)}
+body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.bar{padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}
+#busy{bottom:calc(24px + env(safe-area-inset-bottom,0px))}#toast{bottom:calc(70px + env(safe-area-inset-bottom,0px))}
 </style>
 </head>
 <body>
@@ -461,7 +474,7 @@ nav button.on,header>button.on{background:var(--text);color:#0b0b0d}
   <section class="view show" id="empty">
     <h1>Which ones do you <i>actually</i> like?</h1>
     <div class="steps"><div class="step" id="stepData"></div><div class="step" id="stepImgs"></div></div>
-    <p>Images are only read, never copied or uploaded. Press <b>Enter</b> to do the next step.</p>
+    <p>Images are never uploaded. Gallery photos keep a copy on this device only. Press <b>Enter</b> to do the next step.</p>
   </section>
 
   <section class="view" id="arenaView">
@@ -754,7 +767,7 @@ async function scanFolder(F, quiet){   // walks every subfolder, any depth
   const found = []; await walk(F.handle, F.name + '/', found);
   F.files = await resolveFiles(found); F.locked = false; LAST_SCAN = Date.now();
 }
-function persistFolders(){ idbSet('folders', FOLDERS.filter(F => F.handle).map(({name, handle, on, ex}) => ({name, handle, on, ex: ex || []}))); }
+function persistFolders(){ idbSet('galOff', FOLDERS.filter(F => F.gallery && !F.on).map(F => F.name)); idbSet('folders', FOLDERS.filter(F => F.handle).map(({name, handle, on, ex}) => ({name, handle, on, ex: ex || []}))); }
 // F.ex = subfolder paths switched off ("Root/sub"), everything else inside a folder is included automatically
 document.addEventListener('toggle', ev => { const d = ev.target; if(d.dataset?.sopen) d.open ? SUB_OPEN.add(d.dataset.sopen) : SUB_OPEN.delete(d.dataset.sopen); }, true);
 const excluded = (F, path) => (F.ex || []).some(x => path === x || path.startsWith(x + '/'));
@@ -784,6 +797,66 @@ async function galKey(f){
     return 'g|' + f.size + '|' + [...d.slice(0, 10)].map(b => b.toString(16).padStart(2, '0')).join('');
   }catch(e){ return 'g|' + f.name + '|' + f.size; }
 }
+// ---------- kept gallery photos: phone-sized copies that survive closing the app ----------
+// iOS only lends picked photos until the page closes, so each one is saved once as a JPEG copy.
+// Own IndexedDB ('imageRankerPhotos') so the rankings storage is never touched. Record: {k: image key, b: JPEG blob, n: file name, p: path, g: gallery name}
+const KEEP = {MAX_EDGE: 1600, QUALITY: .82, PARALLEL: 2};   // tune: long edge in px, JPEG quality, photos converted at once
+let PDB = null, KEPT_N = 0;
+const pdb = () => PDB ||= new Promise((res, rej) => { const r = indexedDB.open('imageRankerPhotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('ph', {keyPath: 'k'}); r.onsuccess = () => res(r.result); r.onerror = () => { PDB = null; rej(r.error); }; });
+async function phReq(mode, fn){ try{ const db = await pdb(); return await new Promise(r => { const t = db.transaction('ph', mode), q = fn(t.objectStore('ph')); t.oncomplete = () => r(q?.result); t.onerror = t.onabort = () => r(null); }); }catch(e){ return null; } }
+const phAll = async () => (await phReq('readonly', st => st.getAll())) || [];
+const phKeys = async () => new Set((await phReq('readonly', st => st.getAllKeys())) || []);
+const phPut = rec => phReq('readwrite', st => st.put(rec));
+const phDel = keys => phReq('readwrite', st => { keys.forEach(k => st.delete(k)); });
+const loadEl = (src, video) => new Promise((res, rej) => {
+  const to = setTimeout(() => rej(new Error('timeout')), 20000), ok = el => { clearTimeout(to); res(el); }, bad = () => { clearTimeout(to); rej(new Error('decode')); };
+  if(!video){ const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; return; }
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.onloadeddata = () => { v.currentTime = Math.min(.5, (v.duration || 1) / 2); }; v.onseeked = () => ok(v); v.onerror = bad; v.src = src;
+});
+async function shrink(f, video){   // → JPEG blob, long edge ≤ KEEP.MAX_EDGE (videos: one still frame)
+  let blob = f;
+  if(!video && !HEIC_NATIVE && /\.(heic|heif)$/i.test(f.name)){ const out = await (await heicLib())({blob: f, toType: 'image/jpeg', quality: .9}); blob = Array.isArray(out) ? out[0] : out; }
+  const u = IMG_MODE === 'data' && !video ? await readData(blob) : URL.createObjectURL(blob);
+  try{
+    const el = await loadEl(u, video), w0 = video ? el.videoWidth : el.naturalWidth, h0 = video ? el.videoHeight : el.naturalHeight;
+    const s = Math.min(1, KEEP.MAX_EDGE / Math.max(w0, h0)), c = canvas2(Math.max(1, Math.round(w0 * s)), Math.max(1, Math.round(h0 * s)));
+    c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+    return await c.convertToBlob({type: 'image/jpeg', quality: KEEP.QUALITY});
+  }finally{ if(u.startsWith('blob:')) URL.revokeObjectURL(u); }
+}
+const KEEP_Q = []; let keepBusy = 0, keepDone = 0, keepAll = 0, keepFail = 0;
+async function keepPhotos(list, gname){   // queue a picked gallery for saving; already-saved photos are skipped
+  if(!CFG.KEEP_GALLERY) return;
+  navigator.storage?.persist?.().catch(() => {});   // ask the browser not to clear these when space runs low
+  const have = await phKeys(), todo = list.filter(x => !have.has(x.key));
+  if(!todo.length) return;
+  todo.forEach(x => KEEP_Q.push({...x, g: gname})); keepAll += todo.length; pumpKeep();
+}
+function keepStatus(){
+  if(keepDone >= keepAll){ busy(null); toast(`📌 ${keepAll - keepFail} photos saved on this device${keepFail ? ` · ${keepFail} could not be saved` : ''}`); keepDone = keepAll = keepFail = 0; return; }
+  busy('Saving photos on this device…', `${keepDone} / ${keepAll} · keep playing, this runs in the background`, keepDone / keepAll);
+}
+function pumpKeep(){
+  keepStatus();
+  while(keepBusy < KEEP.PARALLEL && KEEP_Q.length){
+    const x = KEEP_Q.shift(); keepBusy++;
+    (async () => {
+      try{
+        const video = VEXT.test(x.f.name) || (x.f.type || '').startsWith('video/');
+        const b = await shrink(x.f, video);
+        await phPut({k: x.key, b, n: video ? x.f.name + '.jpg' : x.f.name, p: x.path, g: x.g}); KEPT_N++;   // video stills get .jpg so they show as photos
+      }catch(e){ keepFail++; }
+      finally{ keepBusy--; keepDone++; pumpKeep(); }
+    })();
+  }
+}
+async function restoreGallery(){   // startup: bring back saved gallery photos as their galleries
+  const recs = await phAll(); KEPT_N = recs.length; if(!recs.length) return;
+  const off = new Set((await idbGet('galOff')) || []), by = new Map();
+  for(const r of recs){ if(!by.has(r.g)) by.set(r.g, []); by.get(r.g).push({f: new File([r.b], r.n, {type: 'image/jpeg'}), path: r.p, key: r.k}); }
+  for(const [name, files] of by) FOLDERS.push({name, on: !off.has(name), files, locked: false, gallery: true, kept: true});
+}
 // ----- busy card: visible feedback while the phone prepares photos and while we read them -----
 function busy(title, sub, frac){
   const b = document.getElementById('busy'); if(!b) return;
@@ -803,7 +876,7 @@ document.getElementById('galInput').addEventListener('cancel', () => busy(null))
 document.getElementById('galInput').onchange = async ev => {
   const files = [...ev.target.files].filter(f => f.type.startsWith('image/') || f.type.startsWith('video/') || EXT.test(f.name)); ev.target.value = '';
   if(!files.length){ busy(null); return; }
-  const n = FOLDERS.filter(F => F.gallery).length + 1, list = [];
+  const n = Math.max(0, ...FOLDERS.filter(F => F.gallery).map(F => +F.name.replace(/\D/g, '') || 0)) + 1, list = [];
   busy(`Adding ${files.length} photos…`, 'Almost there', 0);
   for(let i = 0; i < files.length; i += 12){   // read in parallel batches
     const part = files.slice(i, i + 12), keys = await Promise.all(part.map(galKey));
@@ -814,6 +887,7 @@ document.getElementById('galInput').onchange = async ev => {
   const known = list.filter(x => DB.img[x.key]?.g > 0).length;
   rebuildFiles(); refresh(); busy(null);
   toast(`+ ${list.length} photos${known ? ` · ${known} already ranked` : ''}`);
+  setTimeout(() => keepPhotos(list, `Gallery ${n}`), 1500);   // after the toast; originals are used this session, copies next time
 };
 async function addDirHandles(hs){
   let n = 0, imgs = 0, again = 0;
@@ -894,7 +968,7 @@ function renderSetup(){
   const locked = FOLDERS.filter(F => F.locked && F.on).length;
   im.className = 'step' + (FILES.length >= 2 ? ' done' : '');
   im.innerHTML = `<h3>${FILES.length >= 2 ? '✓' : '2 ·'} Image folders</h3>
-    ${FOLDERS.map(F => `<div class="fl">${F.on ? '●' : '○'} ${esc(F.name)} <span>${F.locked ? 'needs permission' : (F.files?.length || 0) + ' images'}</span></div>`).join('') || (IS_TOUCH ? '<p>Tap <b>Add from photo gallery</b>, open an album, then tap the first photo and slide your finger sideways and down to select many at once.</p>' : '<p>Add one or more folders: subfolders are included automatically. To add <b>many at once</b>, drag them from Explorer / Finder onto this window.</p>')}
+    ${FOLDERS.map(F => `<div class="fl">${F.on ? '●' : '○'} ${esc(F.name)} <span>${F.locked ? 'needs permission' : (F.files?.length || 0) + ' images'}</span></div>`).join('') || (IS_TOUCH ? '<p>Tap <b>Add from photo gallery</b>, open an album, then tap the first photo and slide your finger sideways and down to select many at once. They are saved on this device, so they are still here next time.</p>' : '<p>Add one or more folders: subfolders are included automatically. To add <b>many at once</b>, drag them from Explorer / Finder onto this window.</p>')}
     <p>${locked ? '<button class="big" data-act="allowAll">Allow folders</button> ' : ''}${IS_TOUCH
       ? `<button class="big" data-act="addGallery">📱 Add from photo gallery</button> <button data-act="addFolder">+ Add folder</button>`
       : `<button ${locked || FOLDERS.length ? '' : 'class="big"'} data-act="addFolder">+ Add folder</button> <button data-act="addGallery" title="Pick individual photos (phone galleries)">📱 Add photos</button>`}
@@ -1902,7 +1976,7 @@ function updateMatchBtn(){ const b = $('matchBtn'); if(!b) return; b.textContent
 //  Preferences live in DB.settings (in the JSON). Rating maths is never exposed, so rankings can't drift.
 // =====================================================================
 const PREF_DEF = {PICK_ANIM_MS:200, SHAKE:true, SHOW_PATHS:true, CONFIDENT_GAMES:6, BRACKET_STYLE:'classic', BRACKET_DEFAULT:16,
-  BLITZ_SECONDS:3.75, BLITZ_ROUNDS:20, KING_RETIRE:10, CLASH_TO:6, SURVIVOR_SIZE:9, SHOW_INTROS:true, GALLERY_FAST:true};
+  BLITZ_SECONDS:3.75, BLITZ_ROUNDS:20, KING_RETIRE:10, CLASH_TO:6, SURVIVOR_SIZE:9, SHOW_INTROS:true, GALLERY_FAST:true, KEEP_GALLERY:true};
 function applyPrefs(){
   const P = Object.assign({}, PREF_DEF, DB.settings || {});
   for(const k of Object.keys(PREF_DEF)) CFG[k] = P[k];
@@ -1980,6 +2054,7 @@ const SET_HTML = {
       ${chk('SHOW_PATHS', 'Show file paths on images', 'Also toggled with P')}
       ${chk('SHOW_INTROS', 'Explain each mode the first time you open it', 'The ⓘ button always shows it again')}
       ${chk('GALLERY_FAST', 'Phone gallery: fast picking (original photos)', 'Skips the iPhone\u2019s slow photo-by-photo JPEG conversion. Photos ranked earlier in the slow mode come in as new ones.')}
+      ${chk('KEEP_GALLERY', 'Phone gallery: keep photos after closing', `Saves a phone-sized copy (${KEEP.MAX_EDGE}px) of each gallery photo on this device so they are there next time. ${KEPT_N} saved now`)}
       ${num('CONFIDENT_GAMES', 'Matches before an image counts as "ranked"', 2, 30, 1, 'Affects Ranked % and the provisional ? marks')}
       <h3>Modes</h3>
       ${sel('BRACKET_STYLE', 'Bracket look', [['classic', 'Old-school two-sided'], ['tree', 'Tree on the side']], 'Two-sided is used up to 16; 32 and 64 use the side tree')}
@@ -2313,7 +2388,11 @@ $('modal').onclick = async ev => {
   if(t.dataset.fallow) await allowFolder(F);
   else if(t.dataset.fscan){ await scanFolder(F); rebuildFiles(); }
   else if(t.dataset.fsolo){ FOLDERS.forEach(G => G.on = G === F); persistFolders(); rebuildFiles(); }
-  else if(t.dataset.frem){ FOLDERS.splice(FOLDERS.indexOf(F), 1); persistFolders(); rebuildFiles(); refresh(); }
+  else if(t.dataset.frem){
+    if(F.gallery && !confirm(`Remove ${F.name}? Its saved photo copies are deleted from this device. Rankings stay.`)) return;
+    FOLDERS.splice(FOLDERS.indexOf(F), 1); persistFolders(); rebuildFiles(); refresh();
+    if(F.gallery){ const keys = new Set(F.files.map(x => x.key)); (async () => { const gone = (await phAll()).filter(r => r.g === F.name && keys.has(r.k)).map(r => r.k); await phDel(gone); KEPT_N = Math.max(0, KEPT_N - gone.length); })(); }
+  }
   if(MODAL_KIND === 'settings') openSettings();
 };
 $('modal').onchange = async ev => {
@@ -2927,9 +3006,11 @@ document.addEventListener('keydown', ev => {
     if(dd){ DATA_HANDLE = dd; try{ if(await dd.queryPermission({mode:'readwrite'}) === 'granted') await connectData(dd); }catch(e){} }
     FOLDERS = ((await idbGet('folders')) || []).map(s => ({...s, files: null, locked: true}));
     await Promise.all(FOLDERS.map(async F => { try{ if(F.on && await F.handle.queryPermission({mode:'read'}) === 'granted') await scanFolder(F); }catch(e){} }));
-    rebuildFiles();
   }
+  await restoreGallery();
+  if(CAN_FS || FOLDERS.length) rebuildFiles();
   refresh();
+  if(location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});   // offline use when hosted
 })();
 </script>
 </body>

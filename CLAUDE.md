@@ -8,6 +8,8 @@ Never break existing rankings. Data format changes must be additive and backward
 ## Data
 - Desktop (Chrome/Edge): `ranker-data.json` next to the HTML via File System Access API (+ `ranker-data.bak.json` session backup). Mirror in localStorage (`imageRanker.v1`) and IndexedDB (`imageRanker` → `kv` → `db`).
 - Phone/Safari: browser storage only (localStorage + IndexedDB copy); 💾 button exports backup JSON; `DB.bakAt` = vote count at last backup.
+- Kept gallery photos: separate IndexedDB `imageRankerPhotos` → `ph` (`{k,b,n,p,g}`, 1600px JPEG copies) so picked photos survive closing the app (`keepPhotos`, `restoreGallery`, pref `KEEP_GALLERY`). Never touches the rankings DB.
+- Home-screen app: `manifest.webmanifest`, `sw.js` (network-first offline cache), `icon-*.png`, `index.html` redirect. The HTML still works alone from disk.
 - `blank()` defines the DB shape: `img` (key → `{id,r,g,w,l,c?,q?,x?,p?}`), `m` match log `[winnerId, loserId, modeIdx, unixSec, q?]`, `cats` (`{id,name,color,g?:'t'}` — `g:'t'` = theme, else subject), `questions`, `fame`, `brackets`, `settings`, `paths`.
 - Image key: folders `name|size|lastModified`; phone gallery `g|size|sha256(first 256KB)`.
 - `rec.x = 1` = hidden ("never show again"). Never retire/delete photos.
