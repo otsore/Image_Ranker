@@ -25,7 +25,7 @@ Elo, K decays with games (`kFor`), per-question ratings in `rec.q`. Grid modes u
 - Library: `addDirHandles`, `scanFolder`, `subTree`, `excluded`, `addGallery` (with `busy()` progress card).
 - Settings in `DB.settings` (`PREF_DEF`, `applyPrefs`). Stats: `renderStats` (overview tiles + pages).
 - Clicks route through `data-act` → `ACTIONS`.
-- Phone UI (≤760px): header = mode pill (`openModeSheet`) + ☰ (`openMenuSheet`, proxies the desktop header buttons); `openSheet` bottom sheets. Touch gestures on the arena (`GEST` tunables): tap pick · hold `peek` · swipe ← skip · swipe → undo. Coach marks once (`localStorage imageRanker.coach`). Saving progress = `#keepPill`.
+- Phone UI (≤760px): header = mode pill (`openModeSheet`) + ☰ (`openMenuSheet`, proxies the desktop header buttons); `openSheet` bottom sheets. Touch gestures on the arena (`GEST` tunables): tap pick · hold `peek` · swipe ← skip · swipe → undo · grids: flick a photo up = pick, Survivor flick down = out (`flickDir`). Coach marks once (`localStorage imageRanker.coach`). Saving progress = `#keepPill`.
 
 ## Conventions
 - Edit in place with small targeted changes; keep it one file.

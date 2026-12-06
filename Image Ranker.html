@@ -462,6 +462,7 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
   .tool[data-tool=open],.tool[data-tool=copy]{display:none}   /* no file paths on phones */
   body{touch-action:manipulation}.arena{touch-action:pan-y}
   .card:active{transform:scale(.97)}   /* press-in squash */
+  .arena:not(.two) .card,.arena.survL .card{touch-action:none}   /* grids: photos take vertical flicks */
 }
 @media (max-width:760px){
   .logo,header nav#modes,#foldersBtn,#boardBtn,#statsBtn,#showBtn,#palBtn,#setBtn{display:none}
@@ -490,6 +491,8 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
 #swipeTag.undo{background:var(--text)}
 #coach{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px;width:min(92vw,380px);box-shadow:0 16px 50px rgba(0,0,0,.55);font-size:14px;line-height:1.7}
 #coach b{color:var(--acc)}
+.ftag{position:absolute;left:50%;top:50%;z-index:6;transform:translate(-50%,-50%);pointer-events:none;opacity:0;font-weight:900;font-size:18px;padding:8px 16px;border-radius:999px;background:var(--win);color:#111;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.ftag.out{background:var(--lose);color:#fff}
 #keepPill{position:fixed;right:10px;top:calc(62px + env(safe-area-inset-top,0px));z-index:30;background:rgba(22,24,29,.92);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mute);pointer-events:none;display:none}
 #keepPill.show{display:block}#keepPill b{color:var(--acc)}
 </style>
@@ -3042,7 +3045,9 @@ document.addEventListener('keydown', ev => {
 // =====================================================================
 //  PHONE: bottom sheets, compact header, gestures
 // =====================================================================
-const GEST = {HOLD_MS: 380, SWIPE_PX: 80, MOVE_TOL: 10, FLY_MS: 200};   // tune: hold-to-peek delay, swipe distance that commits, finger jitter allowed, fly-off time
+const GEST = {HOLD_MS: 380, SWIPE_PX: 80, MOVE_TOL: 10, FLY_MS: 200, FLICK_PX: 60};   // tune: hold-to-peek delay, swipe distance that commits, finger jitter allowed, fly-off time, photo flick distance
+// grids: flick one photo up = pick it (Survivor: flick down = knock it out). null = no photo flicks (two-photo modes: tap)
+const flickDir = () => MODE === 'survivor' ? 1 : /\btwo\b/.test(arena.className) ? null : -1;
 const buzz = ms => navigator.vibrate?.(ms);   // Android only; iPhone has no web haptics
 function closeSheet(){ const bg = $('sheetBg'); if(!bg) return; bg.classList.remove('show'); setTimeout(() => bg.remove(), 260); }
 function openSheet(html){   // slide-up panel; tap outside or drag down to close
@@ -3068,15 +3073,21 @@ function openMenuSheet(){
   sh.onclick = ev => { const b = ev.target.closest('[data-proxy]'); if(b){ closeSheet(); $(b.dataset.proxy).click(); } };
 }
 $('modeBtn').onclick = openModeSheet; $('menuBtn').onclick = openMenuSheet;
+function coach(html){   // one-off hint card; any touch dismisses it
+  $('coach')?.remove(); const c = document.createElement('div'); c.id = 'coach'; c.innerHTML = html;
+  document.body.appendChild(c); const bye = () => { c.remove(); removeEventListener('pointerdown', bye, true); };
+  setTimeout(() => addEventListener('pointerdown', bye, true), 600); setTimeout(bye, 9000);
+}
 function syncModeBtn(){   // header pill shows the current mode; coach marks on the first touch game
   const on = VIEW === 'arenaView' ? (MIX.on ? 'mix' : MODE) : null;
   $('modeBtn').innerHTML = on ? `${ICON[on]} ${esc(MODES[on].name)} <span class="car">▼</span>` : `▶ Play <span class="car">▼</span>`;
   if(IS_TOUCH && on && !localStorage.getItem('imageRanker.coach')){
     localStorage.setItem('imageRanker.coach', '1');
-    const c = document.createElement('div'); c.id = 'coach';
-    c.innerHTML = '<b>Tap</b> a photo to pick it<br><b>Hold</b> to see it big<br><b>Swipe ←</b> to skip · <b>Swipe →</b> to undo';
-    document.body.appendChild(c); const bye = () => { c.remove(); removeEventListener('pointerdown', bye, true); };
-    setTimeout(() => addEventListener('pointerdown', bye, true), 600); setTimeout(bye, 9000);
+    coach('<b>Tap</b> a photo to pick it<br><b>Hold</b> to see it big<br><b>Swipe ←</b> to skip · <b>Swipe →</b> to undo');
+  }
+  else if(IS_TOUCH && on && flickDir() && !localStorage.getItem('imageRanker.coachGrid' + flickDir())){   // separate hint for up (pick) and down (Survivor)
+    localStorage.setItem('imageRanker.coachGrid' + flickDir(), '1');
+    coach(flickDir() > 0 ? '<b>Flick a photo down</b> to knock it out<br>or tap it' : '<b>Flick a photo up</b> to pick it<br>or tap it');
   }
 }
 new MutationObserver(syncModeBtn).observe($('modes'), {subtree: true, attributes: true, attributeFilter: ['class']});
@@ -3100,7 +3111,7 @@ function peek(e){
     if(ev.target.closest('.chips,.tools,.tool,button,select,input,a,[data-open]')) return;   // chip bar scrolls sideways; buttons keep working
     eatClick = false;
     const card = ev.target.closest('.card'), e = card ? FILES[+card.dataset.i] : null;
-    g = {x: ev.clientX, y: ev.clientY, dx: 0, swiping: false, id: ev.pointerId};
+    g = {x: ev.clientX, y: ev.clientY, dx: 0, dy: 0, swiping: false, id: ev.pointerId, card, fd: card ? flickDir() : null};
     if(e) g.t = setTimeout(() => { if(g && !g.swiping) g.unpeek = peek(e); }, GEST.HOLD_MS);
   });
   arena.addEventListener('pointermove', ev => {
@@ -3110,8 +3121,18 @@ function peek(e){
     if(!g.swiping){
       if(Math.abs(dx) < GEST.MOVE_TOL && Math.abs(dy) < GEST.MOVE_TOL) return;
       clearTimeout(g.t);
-      if(Math.abs(dx) < Math.abs(dy) * 1.2){ g = null; return; }   // mostly vertical: leave it to scrolling
-      g.swiping = true; arena.style.transition = 'none';
+      if(Math.abs(dx) < Math.abs(dy) * 1.2){
+        if(!g.fd){ g = null; return; }   // mostly vertical, no photo flicks here: leave it to scrolling
+        g.flick = true; g.card.style.transition = 'none'; g.card.style.zIndex = 7;
+        g.tag = g.card.appendChild(Object.assign(document.createElement('span'), {className: 'ftag' + (g.fd > 0 ? ' out' : ''), textContent: g.fd > 0 ? '✕ Out' : '❤ Pick'}));
+      }
+      else { g.swiping = true; arena.style.transition = 'none'; }
+    }
+    if(g.flick){   // drag the photo; the wrong direction gets heavy resistance
+      const d = dy * g.fd > 0 ? dy : dy * .25, f = Math.min(1, Math.abs(d) / GEST.FLICK_PX) * (dy * g.fd > 0 ? 1 : 0);
+      g.dy = dy; g.card.style.transform = `translateY(${d}px) scale(${1 - f * .05}) rotate(${d / 50}deg)`;
+      g.tag.style.opacity = f; g.tag.style.transform = `translate(-50%,-50%) scale(${.8 + f * .3})`;
+      return;
     }
     g.dx = dx; const f = Math.min(1, Math.abs(dx) / GEST.SWIPE_PX);
     arena.style.transform = `translateX(${dx * .85}px) rotate(${dx / 60}deg)`; arena.style.opacity = 1 - f * .25;
@@ -3122,6 +3143,12 @@ function peek(e){
     if(!g || ev.pointerId !== g.id) return;
     clearTimeout(g.t); const G = g; g = null;
     if(G.unpeek){ G.unpeek(); eatClick = true; return; }
+    if(G.flick){
+      eatClick = true; G.tag.remove();
+      G.card.style.transition = `transform .26s ${ease}`; G.card.style.transform = ''; setTimeout(() => G.card.style.zIndex = '', 260);
+      if(G.dy * G.fd >= GEST.FLICK_PX && ev.type !== 'pointercancel'){ buzz(10); act('pick', [...cardsEl()].indexOf(G.card)); }   // the mode's own pick animation plays
+      return;
+    }
     if(!G.swiping) return;   // a tap: the normal click picks
     eatClick = true;
     if(Math.abs(G.dx) < GEST.SWIPE_PX || ev.type === 'pointercancel'){ reset(); return; }
