@@ -32,6 +32,7 @@ Elo, K decays with games (`kFor`), per-question ratings in `rec.q`. Grid modes u
 
 ## Conventions
 - Edit in place with small targeted changes; keep it one file.
+- Bump `APP_VERSION` (e.g. v1.9 → v1.10) on every push: shown on the opening screen + ☰ menu, and the live site uses it to show "New version ready". `sw.js` fetches app files with `cache: no-store`.
 - Test with Playwright (desktop + iPhone 13 viewport); set `DB.settings={SHOW_INTROS:false}; applyPrefs()` in tests so intros don't cover the arena.
 - Images always fully visible (never cropped); tags in a chip bar below images.
 

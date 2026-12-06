@@ -491,6 +491,8 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
 #peek .pn{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;color:#bbb;font-size:12px;text-shadow:0 1px 4px #000}
 #coach{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px;width:min(92vw,380px);box-shadow:0 16px 50px rgba(0,0,0,.55);font-size:14px;line-height:1.7}
 #coach b{color:var(--acc)}
+.ver{font-size:12px;color:var(--mute);opacity:.8}.sheet .ver{text-align:center;margin:10px 0 2px}
+#updBar{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:75;background:var(--acc);color:#111;font-weight:800;border:0;border-radius:999px;padding:10px 18px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .tool[data-tool=more]{display:none}
 @media (hover:none){.tool[data-tool=more]{display:inline-flex}}
 @keyframes deal{from{opacity:0;transform:translateY(26px) scale(.93)}}
@@ -544,6 +546,7 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
     <h1>Which ones do you <i>actually</i> like?</h1>
     <div class="steps"><div class="step" id="stepData"></div><div class="step" id="stepImgs"></div></div>
     <p>Images are never uploaded. Gallery photos keep a copy on this device only. Press <b>Enter</b> to do the next step.</p>
+    <p class="ver" id="verLine"></p>
   </section>
 
   <section class="view" id="arenaView">
@@ -604,6 +607,7 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
 // =====================================================================
 //  TUNABLES — tweak these to change feel & ranking behaviour
 // =====================================================================
+const APP_VERSION = 'v1.9';   // bump on every release: shown on the opening screen and in ☰, drives the update banner
 const CFG = {
   START_RATING: 1500,
   K_MAX: 48,            // rating swing for brand-new images
@@ -3158,10 +3162,27 @@ function openModeSheet(){
   const sh = openSheet(`<h4>Game mode</h4>${Object.entries(MODES).map(([k, m]) => `<button class="sitem ${k === (MIX.on ? 'mix' : MODE) && VIEW === 'arenaView' ? 'cur' : ''}" data-sm="${k}"><span class="ic">${ICON[k]}</span><span><b>${esc(m.name)}</b><small>${esc(MODE_INFO[k]?.short || '')}</small></span></button>`).join('')}`);
   sh.onclick = ev => { const b = ev.target.closest('[data-sm]'); if(b){ closeSheet(); setMode(b.dataset.sm); } };
 }
+// version + how the app runs: helps tell whether an update arrived and why something looks off
+function verText(){
+  const how = matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'home-screen app' : 'browser tab';
+  const t = document.body.appendChild(Object.assign(document.createElement('div'), {style: 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top,0px)'})), sa = getComputedStyle(t).paddingTop; t.remove();
+  return `Image Ranker ${APP_VERSION} · ${how} · ${innerWidth}×${innerHeight}${sa && sa !== '0px' ? ' · top inset ' + sa : ''}`;
+}
+// online: compare with the published file; a newer version shows a tap-to-update banner
+let UPD_AT = 0;
+async function checkUpdate(){
+  if(!location.protocol.startsWith('http') || Date.now() - UPD_AT < 120000 || $('updBar')) return;
+  UPD_AT = Date.now();
+  try{
+    const t = await (await fetch(location.pathname, {cache: 'no-store'})).text(), v = t.match(/APP_VERSION = '([^']+)'/)?.[1];
+    if(v && v !== APP_VERSION){ const b = document.createElement('button'); b.id = 'updBar'; b.textContent = `New version ${v} ready: tap to update`; b.onclick = () => location.reload(); document.body.appendChild(b); }
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', () => { if(!document.hidden) checkUpdate(); });
 function openMenuSheet(){
   const rows = [['foldersBtn', '📁', 'Folders & photos', 'Add from gallery, switch galleries on/off'], ['boardBtn', '🏆', 'Leaderboard', 'Every photo by rating'], ['statsBtn', '📊', 'Stats', 'Your taste in numbers'],
     ['showBtn', '✨', 'Showcase', 'Hall of Fame, Curated 9, Taste card'], ['palBtn', '🔍', 'Search', 'Find any photo or setting'], ['setBtn', '⚙', 'Settings', 'Categories, questions, backup'], ['exportBtn', '💾', 'Back up rankings', 'Save a backup file to Files / iCloud']];
-  const sh = openSheet(`<h4>Menu</h4>${rows.map(([id, ic, t, d]) => `<button class="sitem" data-proxy="${id}"><span class="ic">${ic}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}`);
+  const sh = openSheet(`<h4>Menu</h4>${rows.map(([id, ic, t, d]) => `<button class="sitem" data-proxy="${id}"><span class="ic">${ic}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}<p class="ver">${verText()}</p>`);
   sh.onclick = ev => { const b = ev.target.closest('[data-proxy]'); if(b){ closeSheet(); $(b.dataset.proxy).click(); } };
 }
 function openCardSheet(e){   // ⋯ on a photo: tags, details, never show
@@ -3259,7 +3280,7 @@ function flickAct(i, like){   // → index for the mode's pick(), or null = this
 // ---------- startup: reconnect data file + folders silently if the browser still allows it ----------
 (async () => {
   document.querySelector('#modes button').classList.add('on');
-  buildFilters(); hud(); syncModeBtn();
+  buildFilters(); hud(); syncModeBtn(); $('verLine').textContent = verText(); setTimeout(checkUpdate, 4000);
   if(CAN_FS){
     const dd = await idbGet('dataDir');
     if(dd){ DATA_HANDLE = dd; try{ if(await dd.queryPermission({mode:'readwrite'}) === 'granted') await connectData(dd); }catch(e){} }
