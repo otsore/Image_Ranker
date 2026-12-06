@@ -462,7 +462,8 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
   .tool[data-tool=open],.tool[data-tool=copy]{display:none}   /* no file paths on phones */
   body{touch-action:manipulation}.arena{touch-action:pan-y}
   .card:active{transform:scale(.97)}   /* press-in squash */
-  .arena:not(.two) .card,.arena.survL .card{touch-action:none}   /* grids: photos take vertical flicks */
+  .arena .card{touch-action:none}   /* photos take drags in every direction */
+  .arena.deal .card{animation:deal .34s cubic-bezier(.2,1.15,.3,1) backwards}.arena.deal .card:nth-child(2){animation-delay:.05s}.arena.deal .card:nth-child(3){animation-delay:.1s}.arena.deal .card:nth-child(4){animation-delay:.15s}
 }
 @media (max-width:760px){
   .logo,header nav#modes,#foldersBtn,#boardBtn,#statsBtn,#showBtn,#palBtn,#setBtn{display:none}
@@ -487,12 +488,36 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
 #peek.show{opacity:1}#peek img,#peek video{max-width:100%;max-height:100%;object-fit:contain;transform:scale(.94);transition:transform .22s cubic-bezier(.2,1.2,.3,1)}
 #peek.show img,#peek.show video{transform:none}
 #peek .pn{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;color:#bbb;font-size:12px;text-shadow:0 1px 4px #000}
-#swipeTag{position:absolute;top:45%;left:50%;z-index:6;transform:translate(-50%,-50%);pointer-events:none;opacity:0;background:var(--acc);color:#111;font-weight:900;font-size:20px;padding:10px 20px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
-#swipeTag.undo{background:var(--text)}
 #coach{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px;width:min(92vw,380px);box-shadow:0 16px 50px rgba(0,0,0,.55);font-size:14px;line-height:1.7}
 #coach b{color:var(--acc)}
-.ftag{position:absolute;left:50%;top:50%;z-index:6;transform:translate(-50%,-50%);pointer-events:none;opacity:0;font-weight:900;font-size:18px;padding:8px 16px;border-radius:999px;background:var(--win);color:#111;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.5)}
-.ftag.out{background:var(--lose);color:#fff}
+.tool[data-tool=more]{display:none}
+@media (hover:none){.tool[data-tool=more]{display:inline-flex}}
+@keyframes deal{from{opacity:0;transform:translateY(26px) scale(.93)}}
+/* Tinder-style stamp while dragging a photo */
+.ftag{position:absolute;left:50%;top:38%;z-index:6;pointer-events:none;opacity:0;font:900 30px/1 system-ui,sans-serif;letter-spacing:.04em;padding:8px 16px;border:4px solid;border-radius:12px;white-space:nowrap;background:rgba(0,0,0,.35)}
+.ftag.like{color:var(--win)}.ftag.nope{color:var(--lose)}
+/* phone: photos as big as possible — chrome floats over the corners, tags live in the ⋯ sheet */
+@media (max-width:760px){
+  .arena{padding:4px 4px 0;gap:4px}
+  .arena.stack4{grid-template-columns:1fr!important;grid-template-rows:repeat(4,minmax(0,1fr))!important}
+  .card{border-radius:16px}
+  .card .ctop{position:absolute;left:0;right:0;top:0;z-index:2;background:none!important;border:0!important;padding:6px;pointer-events:none;min-height:0}
+  .card .ctop>*{pointer-events:auto}
+  .card .key,.card .pth,.card .chips,.card .tool:not([data-tool=more]){display:none!important}
+  .card .tools{margin-left:auto}
+  .card .tool[data-tool=more]{width:34px;height:34px;min-width:0;border-radius:50%;padding:0;align-items:center;justify-content:center;font-size:18px;background:rgba(0,0,0,.45);border:0;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .qlbl{display:none}.qbar{padding:2px 8px 0}.qhero{padding:0 8px 2px}.qtxt{font-size:15px;font-weight:800}
+  .arena.vs::after{width:38px;height:38px;font-size:14px;line-height:38px;box-shadow:0 0 0 4px var(--bg)}
+  /* bottom: one status line + round buttons */
+  .bar{justify-content:center;gap:10px;padding:4px 10px max(8px,env(safe-area-inset-bottom,0px))}
+  .bar .status{flex:1 1 100%;order:-1;text-align:center;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar .grow{display:none}
+  .bar .barbtn{width:46px;height:46px;min-width:0;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:19px}
+  .bar #skipBtn,.bar #undoBtn{width:58px;height:58px;font-size:24px;background:#1d2026}
+  .bar #matchBtn{font-size:0}.bar #matchBtn::before{content:'⚔';font-size:19px}
+}
+.sheet .chips{display:flex;flex-wrap:wrap;gap:8px;padding:2px 6px 12px}.sheet .crow{display:flex;flex-wrap:wrap;gap:8px}
+.sheet .chip{font-size:14px!important;padding:7px 13px}
 #keepPill{position:fixed;right:10px;top:calc(62px + env(safe-area-inset-top,0px));z-index:30;background:rgba(22,24,29,.92);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--mute);pointer-events:none;display:none}
 #keepPill.show{display:block}#keepPill b{color:var(--acc)}
 </style>
@@ -537,7 +562,6 @@ main{top:calc(56px + env(safe-area-inset-top,0px))}
       <button id="undoBtn" class="barbtn" title="Take back the last pick or hide (Z)">↶ Undo Z</button>
     </div>
     <div class="overlay" id="overlay"></div>
-    <div id="swipeTag"></div>
   </section>
 
   <section class="view" id="boardView">
@@ -905,16 +929,17 @@ async function keepPhotos(list, gname){   // queue a picked gallery for saving; 
   navigator.storage?.persist?.().catch(() => {});   // ask the browser not to clear these when space runs low
   const have = await phKeys(), todo = list.filter(x => !have.has(x.key));
   if(!todo.length) return;
-  todo.forEach(x => KEEP_Q.push({...x, g: gname})); keepAll += todo.length; pumpKeep();
+  todo.forEach(x => KEEP_Q.push({...x, g: gname})); keepAll += todo.length; holdAwake(true); pumpKeep();
 }
 function keepStatus(){
   const pill = $('keepPill') || document.body.appendChild(Object.assign(document.createElement('div'), {id: 'keepPill'}));   // small corner badge, never blocks play
   if(keepDone >= keepAll){
-    pill.classList.remove('show'); toast(`📌 ${keepAll - keepFail - DUPS} photos saved on this device${DUPS ? ` · ${DUPS} duplicate${DUPS === 1 ? '' : 's'} skipped` : ''}${keepFail ? ` · ${keepFail} could not be saved` : ''}`);
+    pill.classList.remove('show'); holdAwake(false); localStorage.removeItem('imageRanker.keepPending'); toast(`📌 ${keepAll - keepFail - DUPS} photos saved on this device${DUPS ? ` · ${DUPS} duplicate${DUPS === 1 ? '' : 's'} skipped` : ''}${keepFail ? ` · ${keepFail} could not be saved` : ''}`);
     if(DUPS) rebuildFiles();
     keepDone = keepAll = keepFail = DUPS = 0; return;
   }
   pill.innerHTML = `📌 Saving <b>${keepDone}</b> / ${keepAll}`; pill.classList.add('show');
+  localStorage.setItem('imageRanker.keepPending', keepAll - keepDone);   // survives if iOS closes the app mid-save
 }
 function pumpKeep(){
   keepStatus();
@@ -932,7 +957,12 @@ function pumpKeep(){
     })();
   }
 }
+let WAKE = null;   // keep the screen on while saving, so auto-lock doesn't freeze it
+async function holdAwake(on){ try{ if(on && !WAKE && navigator.wakeLock){ WAKE = await navigator.wakeLock.request('screen'); WAKE.addEventListener('release', () => WAKE = null); } else if(!on && WAKE){ await WAKE.release(); WAKE = null; } }catch(e){} }
+document.addEventListener('visibilitychange', () => { if(!document.hidden && keepAll > keepDone) holdAwake(true); });   // iOS drops the lock when you leave
 async function restoreGallery(){   // startup: bring back saved gallery photos as their galleries
+  const left = +localStorage.getItem('imageRanker.keepPending') || 0; localStorage.removeItem('imageRanker.keepPending');
+  if(left) setTimeout(() => busy('Saving was interrupted', `${left} photo${left === 1 ? '' : 's'} weren't saved. Add the same photos again: saved ones are skipped.`), 1500);
   const recs = await phAll(); KEPT_N = recs.length; if(!recs.length) return;
   const off = new Set((await idbGet('galOff')) || []), by = new Map();
   for(const r of recs){ if(!by.has(r.g)) by.set(r.g, []); by.get(r.g).push({f: new File([r.b], r.n, {type: 'image/jpeg'}), path: r.p, key: r.k}); }
@@ -1250,7 +1280,11 @@ function cardEl(e, i, key, badge, still){
   return c;
 }
 function render(items, layout, badges){
-  arena.className = 'arena ' + layout; arena.innerHTML = '';
+  arena.className = 'arena ' + layout + (IS_TOUCH ? ' deal' : ''); arena.innerHTML = '';
+  if(layout === 'row4' && items.length === 4 && matchMedia('(max-width:760px)').matches){   // phone: 4 landscape photos are bigger in one column
+    const rs = items.map(e => PRINTS.get(e.key)?.r);
+    if(rs.every(Boolean) && rs.reduce((a, b) => a + b) / 4 > 1.25) arena.classList.add('stack4');
+  }
   const keys = /\btwo\b/.test(layout) ? ['←','→'] : '123456789'.split('');
   const still = items.filter(isVideo).length > MAX_PLAYING;   // too many videos → still frames
   items.forEach((e,i) => arena.appendChild(cardEl(e, i, keys[i], badges && badges[i], still)));
@@ -2893,7 +2927,7 @@ $('setBtn').onclick = () => openSettings();
 //  OPEN / COPY PATH — browsers hide absolute paths, so each folder's base path
 //  is entered once and saved in the JSON as "paths": {folderName: "F:\\..."}
 // =====================================================================
-const tools = () => '<span class="tools"><button class="tool" data-tool="open" title="Open full size (O)">↗ Open</button><button class="tool" data-tool="copy" title="Copy file path (C)">⧉ Path</button><button class="tool" data-tool="hide" title="Never show again (H) · Z undoes">🚫 Never</button></span>';
+const tools = () => '<span class="tools"><button class="tool" data-tool="open" title="Open full size (O)">↗ Open</button><button class="tool" data-tool="copy" title="Copy file path (C)">⧉ Path</button><button class="tool" data-tool="hide" title="Never show again (H) · Z undoes">🚫 Never</button><button class="tool" data-tool="more" title="Tags & more">⋯</button></span>';
 function hideImage(e){
   if(e.rec.x) return;
   e.rec.x = 1; save(); hud();
@@ -2934,6 +2968,7 @@ async function doTool(kind, e){
     if(isHeic(e) && !URLS.has(e.key)){ const w = window.open('', '_blank'); heicBlob(e, true).then(b => { if(w) w.location = URL.createObjectURL(b); }).catch(() => { w?.close(); toast(e.heicFail || 'Could not convert'); }); return; }
     window.open(url(e), '_blank'); return;
   }
+  if(kind === 'more') return openCardSheet(e);
   if(kind === 'hide') return hideImage(e);
   if(kind === 'unhide') return unhideImage(e);
   if(kind === 'retry'){ await retryImage(e); if(MODAL_KIND === 'settings') openSettings(); return; }
@@ -3101,7 +3136,7 @@ document.addEventListener('keydown', ev => {
 // =====================================================================
 //  PHONE: bottom sheets, compact header, gestures
 // =====================================================================
-const GEST = {HOLD_MS: 380, SWIPE_PX: 80, MOVE_TOL: 10, FLY_MS: 200, FLICK_PX: 60};   // tune: hold-to-peek delay, swipe distance that commits, finger jitter allowed, fly-off time, photo flick distance
+const GEST = {HOLD_MS: 380, MOVE_TOL: 10, FLY_MS: 220, FLICK_PX: 70};   // tune: hold-to-peek delay, finger jitter allowed, card throw time, drag distance that commits
 // grids: flick one photo up = pick it (Survivor: flick down = knock it out). null = no photo flicks (two-photo modes: tap)
 const flickDir = () => MODE === 'survivor' ? 1 : /\btwo\b/.test(arena.className) ? null : -1;
 const buzz = ms => navigator.vibrate?.(ms);   // Android only; iPhone has no web haptics
@@ -3128,6 +3163,12 @@ function openMenuSheet(){
   const sh = openSheet(`<h4>Menu</h4>${rows.map(([id, ic, t, d]) => `<button class="sitem" data-proxy="${id}"><span class="ic">${ic}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('')}`);
   sh.onclick = ev => { const b = ev.target.closest('[data-proxy]'); if(b){ closeSheet(); $(b.dataset.proxy).click(); } };
 }
+function openCardSheet(e){   // ⋯ on a photo: tags, details, never show
+  const sh = openSheet(`<h4>${esc(e.file.name)} · ${Math.round(e.rec.r)}</h4>${chips(e)}
+    <button class="sitem" data-cs="detail"><span class="ic">🔍</span><span><b>Details</b><small>Rank, record, which photos it beat</small></span></button>
+    <button class="sitem" data-cs="hide"><span class="ic">🚫</span><span><b>Never show again</b><small>Hidden, not deleted · ↶ undoes</small></span></button>`);
+  sh.onclick = ev => { const b = ev.target.closest('[data-cs]'); if(!b) return; closeSheet(); b.dataset.cs === 'hide' ? hideImage(e) : openDetail(e); };
+}
 $('modeBtn').onclick = openModeSheet; $('menuBtn').onclick = openMenuSheet;
 function coach(html){   // one-off hint card; any touch dismisses it
   $('coach')?.remove(); const c = document.createElement('div'); c.id = 'coach'; c.innerHTML = html;
@@ -3137,17 +3178,17 @@ function coach(html){   // one-off hint card; any touch dismisses it
 function syncModeBtn(){   // header pill shows the current mode; coach marks on the first touch game
   const on = VIEW === 'arenaView' ? (MIX.on ? 'mix' : MODE) : null;
   $('modeBtn').innerHTML = on ? `${ICON[on]} ${esc(MODES[on].name)} <span class="car">▼</span>` : `▶ Play <span class="car">▼</span>`;
-  if(IS_TOUCH && on && !localStorage.getItem('imageRanker.coach')){
-    localStorage.setItem('imageRanker.coach', '1');
-    coach('<b>Tap</b> a photo to pick it<br><b>Hold</b> to see it big<br><b>Swipe ←</b> to skip · <b>Swipe →</b> to undo');
+  if(IS_TOUCH && on && !flickDir() && !localStorage.getItem('imageRanker.coach2')){
+    localStorage.setItem('imageRanker.coach2', '1');
+    coach('<b>Drag a photo up or right</b> to pick it ❤<br><b>Drag it down or left</b> for nope ✕<br><b>Tap</b> picks too · <b>Hold</b> to see it big<br>⏭ skip and ↶ undo are at the bottom');
   }
   else if(IS_TOUCH && on && flickDir() && !localStorage.getItem('imageRanker.coachGrid' + flickDir())){   // separate hint for up (pick) and down (Survivor)
     localStorage.setItem('imageRanker.coachGrid' + flickDir(), '1');
-    coach(flickDir() > 0 ? '<b>Flick a photo down</b> to knock it out<br>or tap it' : '<b>Flick a photo up</b> to pick it<br>or tap it');
+    coach(flickDir() > 0 ? '<b>Drag a photo down or left</b> to knock it out<br>or tap it · <b>Hold</b> to see it big' : '<b>Drag a photo up or right</b> to pick it<br>or tap it · <b>Hold</b> to see it big');
   }
 }
 new MutationObserver(syncModeBtn).observe($('modes'), {subtree: true, attributes: true, attributeFilter: ['class']});
-if(IS_TOUCH){ $('skipBtn').textContent = 'Skip'; $('undoBtn').textContent = '↶ Undo'; }
+if(IS_TOUCH){ $('skipBtn').textContent = '⏭'; $('undoBtn').textContent = '↶'; $('skipBtn').title = 'Skip: new set, nothing recorded'; $('undoBtn').title = 'Undo the last pick'; }
 
 // hold a photo = see it full screen until you let go
 function peek(e){
@@ -3156,70 +3197,62 @@ function peek(e){
   document.body.appendChild(p); requestAnimationFrame(() => p.classList.add('show')); buzz(8);
   return () => { p.classList.remove('show'); setTimeout(() => p.remove(), 160); };
 }
-// one-finger gestures on the arena: tap = pick (normal click) · hold = peek · swipe ← skip · swipe → undo
+// Tinder-style gestures on every photo, every mode:
+//   drag up / right = ❤ pick it · drag down / left = ✕ nope (1v1: the other one wins · Survivor: knock it out)
+//   tap = pick · hold = see it big · ⏭ skip and ↶ undo are buttons
+function flickAct(i, like){   // → index for the mode's pick(), or null = this drag does nothing here
+  if(MODE === 'survivor') return like ? null : i;
+  if(cardsEl().length === 2) return like ? i : 1 - i;
+  return like ? i : null;
+}
 (() => {
-  const tag = $('swipeTag'); let g = null, eatClick = false;
-  const ease = 'cubic-bezier(.3,1.4,.5,1)';   // springy snap-back
-  const reset = () => { arena.style.transition = `transform .28s ${ease}, opacity .2s`; arena.style.transform = ''; arena.style.opacity = ''; tag.style.opacity = 0; };
+  let g = null, eatClick = false;
+  const spring = 'cubic-bezier(.3,1.4,.5,1)';
+  const back = c => { c.style.transition = `transform .3s ${spring}`; c.style.transform = ''; c.querySelector('.ftag')?.remove(); setTimeout(() => c.style.zIndex = '', 300); };
+  const isLike = (dx, dy) => Math.abs(dx) >= Math.abs(dy) ? dx > 0 : dy < 0;
   arena.addEventListener('pointerdown', ev => {
     if(ev.pointerType !== 'touch' || BUSY || overlay.classList.contains('show')) return;
-    if(g){ clearTimeout(g.t); g.unpeek?.(); g = null; reset(); return; }   // second finger: cancel
-    if(ev.target.closest('.chips,.tools,.tool,button,select,input,a,[data-open]')) return;   // chip bar scrolls sideways; buttons keep working
+    if(g){ clearTimeout(g.t); g.unpeek?.(); if(g.drag) back(g.card); g = null; return; }   // second finger: cancel
+    if(ev.target.closest('.chips,.tools,.tool,button,select,input,a,[data-open]')) return;
+    const card = ev.target.closest('.card'); if(!card) return;
     eatClick = false;
-    const card = ev.target.closest('.card'), e = card ? FILES[+card.dataset.i] : null;
-    g = {x: ev.clientX, y: ev.clientY, dx: 0, dy: 0, swiping: false, id: ev.pointerId, card, fd: card ? flickDir() : null};
-    if(e) g.t = setTimeout(() => { if(g && !g.swiping) g.unpeek = peek(e); }, GEST.HOLD_MS);
+    const e = FILES[+card.dataset.i];
+    g = {x: ev.clientX, y: ev.clientY, dx: 0, dy: 0, id: ev.pointerId, card, drag: false};
+    g.t = setTimeout(() => { if(g && !g.drag) g.unpeek = peek(e); }, GEST.HOLD_MS);
   });
   arena.addEventListener('pointermove', ev => {
-    if(!g || ev.pointerId !== g.id) return;
+    if(!g || ev.pointerId !== g.id || g.unpeek) return;
     const dx = ev.clientX - g.x, dy = ev.clientY - g.y;
-    if(g.unpeek) return;
-    if(!g.swiping){
-      if(Math.abs(dx) < GEST.MOVE_TOL && Math.abs(dy) < GEST.MOVE_TOL) return;
-      clearTimeout(g.t);
-      if(Math.abs(dx) < Math.abs(dy) * 1.2){
-        if(!g.fd){ g = null; return; }   // mostly vertical, no photo flicks here: leave it to scrolling
-        g.flick = true; g.card.style.transition = 'none'; g.card.style.zIndex = 7;
-        g.tag = g.card.appendChild(Object.assign(document.createElement('span'), {className: 'ftag' + (g.fd > 0 ? ' out' : ''), textContent: g.fd > 0 ? '✕ Out' : '❤ Pick'}));
-      }
-      else { g.swiping = true; arena.style.transition = 'none'; }
+    if(!g.drag){
+      if(Math.hypot(dx, dy) < GEST.MOVE_TOL) return;
+      clearTimeout(g.t); g.drag = true; g.card.style.transition = 'none'; g.card.style.zIndex = 7;
+      g.tag = g.card.appendChild(Object.assign(document.createElement('span'), {className: 'ftag'}));
     }
-    if(g.flick){   // drag the photo; the wrong direction gets heavy resistance
-      const d = dy * g.fd > 0 ? dy : dy * .25, f = Math.min(1, Math.abs(d) / GEST.FLICK_PX) * (dy * g.fd > 0 ? 1 : 0);
-      g.dy = dy; g.card.style.transform = `translateY(${d}px) scale(${1 - f * .05}) rotate(${d / 50}deg)`;
-      g.tag.style.opacity = f; g.tag.style.transform = `translate(-50%,-50%) scale(${.8 + f * .3})`;
-      return;
-    }
-    g.dx = dx; const f = Math.min(1, Math.abs(dx) / GEST.SWIPE_PX);
-    arena.style.transform = `translateX(${dx * .85}px) rotate(${dx / 60}deg)`; arena.style.opacity = 1 - f * .25;
-    tag.textContent = dx < 0 ? '⟵ Skip' : 'Undo ⟶'; tag.className = dx < 0 ? '' : 'undo';
-    tag.style.opacity = f; tag.style.transform = `translate(-50%,-50%) scale(${.8 + f * .25})`;
+    const like = isLike(dx, dy), ok = flickAct([...cardsEl()].indexOf(g.card), like) != null;
+    const k = ok ? 1 : .25, f = ok ? Math.min(1, Math.hypot(dx, dy) / GEST.FLICK_PX) : 0;   // a direction that does nothing feels heavy
+    g.dx = dx; g.dy = dy;
+    g.card.style.transform = `translate(${dx * k}px,${dy * k}px) rotate(${dx * k / 18}deg)`;
+    g.tag.textContent = like ? '❤ PICK' : MODE === 'survivor' ? '✕ OUT' : '✕ NOPE';
+    g.tag.className = 'ftag ' + (like ? 'like' : 'nope'); g.tag.style.opacity = f;
+    g.tag.style.transform = `translate(-50%,-50%) rotate(${like ? -12 : 12}deg) scale(${.7 + f * .4})`;
   });
   const end = ev => {
     if(!g || ev.pointerId !== g.id) return;
     clearTimeout(g.t); const G = g; g = null;
     if(G.unpeek){ G.unpeek(); eatClick = true; return; }
-    if(G.flick){
-      eatClick = true; G.tag.remove();
-      G.card.style.transition = `transform .26s ${ease}`; G.card.style.transform = ''; setTimeout(() => G.card.style.zIndex = '', 260);
-      if(G.dy * G.fd >= GEST.FLICK_PX && ev.type !== 'pointercancel'){ buzz(10); act('pick', [...cardsEl()].indexOf(G.card)); }   // the mode's own pick animation plays
-      return;
-    }
-    if(!G.swiping) return;   // a tap: the normal click picks
+    if(!G.drag) return;   // a tap: the normal click picks
     eatClick = true;
-    if(Math.abs(G.dx) < GEST.SWIPE_PX || ev.type === 'pointercancel'){ reset(); return; }
-    const dir = Math.sign(G.dx); buzz(10);
-    arena.style.transition = `transform ${GEST.FLY_MS}ms ease-in, opacity ${GEST.FLY_MS}ms`;
-    arena.style.transform = `translateX(${dir * 110}vw) rotate(${dir * 12}deg)`; arena.style.opacity = 0; tag.style.opacity = 0;
-    setTimeout(() => {
-      arena.style.transition = 'none'; arena.style.transform = ''; arena.style.opacity = '';
-      if(dir < 0) act('skip'); else undo();
-      arena.animate([{opacity: 0, transform: `translateX(${-dir * 40}px)`}, {opacity: 1, transform: 'none'}], {duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)'});
-    }, GEST.FLY_MS);
+    const n = cardsEl().length, j = flickAct([...cardsEl()].indexOf(G.card), isLike(G.dx, G.dy)), len = Math.hypot(G.dx, G.dy);
+    if(j == null || len < GEST.FLICK_PX || ev.type === 'pointercancel') return back(G.card);
+    buzz(10);
+    if(n !== 2){ back(G.card); act('pick', j); return; }   // grids: the photo springs home, the mode marks it
+    G.card.style.transition = `transform ${GEST.FLY_MS}ms ease-in, opacity ${GEST.FLY_MS}ms`;   // 1v1: throw it off screen like a card
+    G.card.style.transform = `translate(${G.dx / len * innerWidth * 1.3}px,${G.dy / len * innerHeight}px) rotate(${G.dx / len * 25}deg)`; G.card.style.opacity = 0;
+    BUSY = true; setTimeout(() => { BUSY = false; act('pick', j); }, GEST.FLY_MS * .6);
   };
   arena.addEventListener('pointerup', end); arena.addEventListener('pointercancel', end);
   arena.addEventListener('click', ev => { if(eatClick){ eatClick = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
-  arena.addEventListener('contextmenu', ev => { if(IS_TOUCH) ev.preventDefault(); });   // no iOS/Android long-press menu on photos
+  arena.addEventListener('contextmenu', ev => { if(IS_TOUCH) ev.preventDefault(); });   // no long-press menu on photos
 })();
 
 // ---------- startup: reconnect data file + folders silently if the browser still allows it ----------

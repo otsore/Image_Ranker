@@ -10,6 +10,7 @@ Never break existing rankings. Data format changes must be additive and backward
 - Phone/Safari: browser storage only (localStorage + IndexedDB copy); 💾 button exports backup JSON; `DB.bakAt` = vote count at last backup.
 - Kept gallery photos: separate IndexedDB `imageRankerPhotos` → `ph` (`{k,b,n,p,g,h?,r?}`, 1600px JPEG copies; `h` = look-alike fingerprint, `r` = aspect) so picked photos survive closing the app (`keepPhotos`, `restoreGallery`, pref `KEEP_GALLERY`). Never touches the rankings DB.
 - Every photo once: exact repeats skipped on add (same key); re-encoded look-alikes dropped while saving copies (`printOf`, `findTwin`, `KEEP.DUP_BITS/DUP_COLOR`); old copies get fingerprints once (`backfillPrints`, keeps the most-played twin). Played rating records are never deleted.
+- Saving copies holds a screen wake lock; `localStorage imageRanker.keepPending` → "Saving was interrupted" card next launch.
 - Home-screen app: `manifest.webmanifest`, `sw.js` (network-first offline cache), `icon-*.png`, `index.html` redirect. The HTML still works alone from disk.
 - `blank()` defines the DB shape: `img` (key → `{id,r,g,w,l,c?,q?,x?,p?}`), `m` match log `[winnerId, loserId, modeIdx, unixSec, q?]`, `cats` (`{id,name,color,g?:'t'}` — `g:'t'` = theme, else subject), `questions`, `fame`, `brackets`, `settings`, `paths`.
 - Image key: folders `name|size|lastModified`; phone gallery `g|size|sha256(first 256KB)`.
@@ -26,7 +27,7 @@ Elo, K decays with games (`kFor`), per-question ratings in `rec.q`. Grid modes u
 - Library: `addDirHandles`, `scanFolder`, `subTree`, `excluded`, `addGallery` (with `busy()` progress card).
 - Settings in `DB.settings` (`PREF_DEF`, `applyPrefs`). Stats: `renderStats` (overview tiles + pages).
 - Clicks route through `data-act` → `ACTIONS`.
-- Phone UI (≤760px): header = mode pill (`openModeSheet`) + ☰ (`openMenuSheet`, proxies the desktop header buttons); `openSheet` bottom sheets. Touch gestures on the arena (`GEST` tunables): tap pick · hold `peek` · swipe ← skip · swipe → undo · grids: flick a photo up = pick, Survivor flick down = out (`flickDir`). Coach marks once (`localStorage imageRanker.coach`). Saving progress = `#keepPill`.
+- Phone UI (≤760px): header = mode pill (`openModeSheet`) + ☰ (`openMenuSheet`, proxies the desktop header buttons); `openSheet` bottom sheets. Touch gestures (Tinder-style, every photo, every mode, `GEST` tunables, `flickAct`): drag up/right = ❤ pick · down/left = ✕ nope (1v1: other wins · Survivor: out) · tap pick · hold `peek`; 1v1 throws the card off screen; ⏭ skip / ↶ undo are round buttons. Phone cards: chrome floats, tags/never in the ⋯ sheet (`openCardSheet`), `deal` animation, `stack4` (Best of 4 landscape → one column). Coach marks once (`localStorage imageRanker.coach`). Saving progress = `#keepPill`.
 
 ## Conventions
 - Edit in place with small targeted changes; keep it one file.
