@@ -844,7 +844,37 @@ async function galKey(f){
 // ---------- kept gallery photos: phone-sized copies that survive closing the app ----------
 // iOS only lends picked photos until the page closes, so each one is saved once as a JPEG copy.
 // Own IndexedDB ('imageRankerPhotos') so the rankings storage is never touched. Record: {k: image key, b: JPEG blob, n: file name, p: path, g: gallery name}
-const KEEP = {MAX_EDGE: 1600, QUALITY: .82, PARALLEL: 2};   // tune: long edge in px, JPEG quality, photos converted at once
+const KEEP = {MAX_EDGE: 1600, QUALITY: .82, PARALLEL: 2, DUP_BITS: 8, DUP_COLOR: 12};   // tune: long edge in px, JPEG quality, photos converted at once, look-alike tolerance (shape bits of 256, colour levels)
+// Look-alike fingerprint: 256-bit difference hash (shape) + 4×4 average colours. Catches the same photo or video
+// handed over again re-encoded (iPhone conversions), so every photo is in the library once.
+function printOf(src){
+  const t = canvas2(17, 16), x = t.getContext('2d', {willReadFrequently: true}); x.drawImage(src, 0, 0, 17, 16);
+  const d = x.getImageData(0, 0, 17, 16).data, lum = i => d[i] * .299 + d[i+1] * .587 + d[i+2] * .114, bits = new Uint32Array(8);
+  for(let y = 0, n = 0; y < 16; y++) for(let c = 0; c < 16; c++, n++){ const i = (y * 17 + c) * 4; if(lum(i) > lum(i + 4)) bits[n >> 5] |= 1 << (n & 31); }
+  const t2 = canvas2(4, 4), x2 = t2.getContext('2d', {willReadFrequently: true}); x2.drawImage(src, 0, 0, 4, 4);
+  const col = [...x2.getImageData(0, 0, 4, 4).data].filter((v, i) => i % 4 < 3);
+  return [...bits].map(v => (v >>> 0).toString(16).padStart(8, '0')).join('') + col.map(v => v.toString(16).padStart(2, '0')).join('');
+}
+const PRINTS = new Map();   // image key → {v: shape bits, c: colours, r: aspect ratio}
+function addPrint(k, h, r){ if(!h) return; const v = new Uint32Array(8); for(let i = 0; i < 8; i++) v[i] = parseInt(h.slice(i * 8, i * 8 + 8), 16); const c = []; for(let i = 64; i < h.length; i += 2) c.push(parseInt(h.slice(i, i + 2), 16)); PRINTS.set(k, {v, c, r}); }
+const pop = n => { n -= (n >>> 1) & 0x55555555; n = (n & 0x33333333) + ((n >>> 2) & 0x33333333); return (((n + (n >>> 4)) & 0xF0F0F0F) * 0x1010101) >>> 24; };
+function findTwin(k, h, r){   // key of an already-kept look-alike, or null
+  addPrint('?', h, r); const a = PRINTS.get('?'); PRINTS.delete('?');
+  for(const [k2, b] of PRINTS){
+    if(k2 === k || Math.abs(a.r - b.r) > .02) continue;
+    let bits = 0; for(let i = 0; i < 8 && bits <= KEEP.DUP_BITS; i++) bits += pop(a.v[i] ^ b.v[i]); if(bits > KEEP.DUP_BITS) continue;
+    let cd = 0; for(let i = 0; i < a.c.length; i++) cd += Math.abs(a.c[i] - b.c[i]);
+    if(cd / a.c.length <= KEEP.DUP_COLOR) return k2;
+  }
+  return null;
+}
+let DUPS = 0, dupT = null;
+function dropTwin(k){   // take a duplicate out of the library; an untouched rating record goes too, a played one stays (rankings are never lost)
+  for(const F of FOLDERS) if(F.gallery && F.files) F.files = F.files.filter(x => x.key !== k);
+  FOLDERS = FOLDERS.filter(F => !(F.gallery && F.files && !F.files.length));   // no empty galleries left behind
+  const r = DB.img[k]; if(r && !r.g && !r.c && !r.q && !r.x && !(M()?.items || []).some(e => e.key === k)) delete DB.img[k];
+  DUPS++; clearTimeout(dupT); dupT = setTimeout(() => { if(!keepAll) rebuildFiles(); }, 400);
+}
 let PDB = null, KEPT_N = 0;
 const pdb = () => PDB ||= new Promise((res, rej) => { const r = indexedDB.open('imageRankerPhotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('ph', {keyPath: 'k'}); r.onsuccess = () => res(r.result); r.onerror = () => { PDB = null; rej(r.error); }; });
 async function phReq(mode, fn){ try{ const db = await pdb(); return await new Promise(r => { const t = db.transaction('ph', mode), q = fn(t.objectStore('ph')); t.oncomplete = () => r(q?.result); t.onerror = t.onabort = () => r(null); }); }catch(e){ return null; } }
@@ -866,7 +896,7 @@ async function shrink(f, video){   // → JPEG blob, long edge ≤ KEEP.MAX_EDGE
     const el = await loadEl(u, video), w0 = video ? el.videoWidth : el.naturalWidth, h0 = video ? el.videoHeight : el.naturalHeight;
     const s = Math.min(1, KEEP.MAX_EDGE / Math.max(w0, h0)), c = canvas2(Math.max(1, Math.round(w0 * s)), Math.max(1, Math.round(h0 * s)));
     c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
-    return await c.convertToBlob({type: 'image/jpeg', quality: KEEP.QUALITY});
+    return {b: await c.convertToBlob({type: 'image/jpeg', quality: KEEP.QUALITY}), h: printOf(c), r: +(w0 / h0).toFixed(3)};
   }finally{ if(u.startsWith('blob:')) URL.revokeObjectURL(u); }
 }
 const KEEP_Q = []; let keepBusy = 0, keepDone = 0, keepAll = 0, keepFail = 0;
@@ -879,7 +909,11 @@ async function keepPhotos(list, gname){   // queue a picked gallery for saving; 
 }
 function keepStatus(){
   const pill = $('keepPill') || document.body.appendChild(Object.assign(document.createElement('div'), {id: 'keepPill'}));   // small corner badge, never blocks play
-  if(keepDone >= keepAll){ pill.classList.remove('show'); toast(`📌 ${keepAll - keepFail} photos saved on this device${keepFail ? ` · ${keepFail} could not be saved` : ''}`); keepDone = keepAll = keepFail = 0; return; }
+  if(keepDone >= keepAll){
+    pill.classList.remove('show'); toast(`📌 ${keepAll - keepFail - DUPS} photos saved on this device${DUPS ? ` · ${DUPS} duplicate${DUPS === 1 ? '' : 's'} skipped` : ''}${keepFail ? ` · ${keepFail} could not be saved` : ''}`);
+    if(DUPS) rebuildFiles();
+    keepDone = keepAll = keepFail = DUPS = 0; return;
+  }
   pill.innerHTML = `📌 Saving <b>${keepDone}</b> / ${keepAll}`; pill.classList.add('show');
 }
 function pumpKeep(){
@@ -889,8 +923,10 @@ function pumpKeep(){
     (async () => {
       try{
         const video = VEXT.test(x.f.name) || (x.f.type || '').startsWith('video/');
-        const b = await shrink(x.f, video);
-        await phPut({k: x.key, b, n: video ? x.f.name + '.jpg' : x.f.name, p: x.path, g: x.g}); KEPT_N++;   // video stills get .jpg so they show as photos
+        const {b, h, r} = await shrink(x.f, video), twin = findTwin(x.key, h, r);
+        if(twin){ dropTwin(x.key); return; }   // same photo already kept under another key
+        addPrint(x.key, h, r);
+        await phPut({k: x.key, b, n: video ? x.f.name + '.jpg' : x.f.name, p: x.path, g: x.g, h, r}); KEPT_N++;   // video stills get .jpg so they show as photos
       }catch(e){ keepFail++; }
       finally{ keepBusy--; keepDone++; pumpKeep(); }
     })();
@@ -901,6 +937,21 @@ async function restoreGallery(){   // startup: bring back saved gallery photos a
   const off = new Set((await idbGet('galOff')) || []), by = new Map();
   for(const r of recs){ if(!by.has(r.g)) by.set(r.g, []); by.get(r.g).push({f: new File([r.b], r.n, {type: 'image/jpeg'}), path: r.p, key: r.k}); }
   for(const [name, files] of by) FOLDERS.push({name, on: !off.has(name), files, locked: false, gallery: true, kept: true});
+  recs.forEach(r => addPrint(r.k, r.h, r.r));
+  const old = recs.filter(r => !r.h); if(old.length) setTimeout(() => backfillPrints(old), 3000);
+}
+async function backfillPrints(recs){   // copies saved before fingerprints existed: fingerprint them once, drop look-alikes (keeps the most-played)
+  recs.sort((a, b) => (DB.img[b.k]?.g || 0) - (DB.img[a.k]?.g || 0));
+  let gone = 0;
+  for(const rec of recs){
+    const u = URL.createObjectURL(rec.b);
+    try{
+      const el = await loadEl(u), h = printOf(el), r = +(el.naturalWidth / el.naturalHeight).toFixed(3), twin = findTwin(rec.k, h, r);
+      if(twin && (DB.img[rec.k]?.g || 0) <= (DB.img[twin]?.g || 0)){ await phDel([rec.k]); KEPT_N--; dropTwin(rec.k); DUPS--; gone++; continue; }
+      addPrint(rec.k, h, r); rec.h = h; rec.r = r; await phPut(rec);
+    }catch(e){} finally{ URL.revokeObjectURL(u); }
+  }
+  if(gone){ rebuildFiles(); toast(`Removed ${gone} duplicate photo${gone === 1 ? '' : 's'} from the library`); }
 }
 // ----- busy card: visible feedback while the phone prepares photos and while we read them -----
 function busy(title, sub, frac){
@@ -928,11 +979,16 @@ document.getElementById('galInput').onchange = async ev => {
     part.forEach((f, j) => list.push({f, path: `Gallery ${n}/${f.name}`, key: keys[j]}));
     busy(`Adding ${files.length} photos…`, `${Math.min(files.length, i + 12)} / ${files.length}`, Math.min(1, (i + 12) / files.length));
   }
-  FOLDERS.push({name: `Gallery ${n}`, on: true, files: list, locked: false, gallery: true});
-  const known = list.filter(x => DB.img[x.key]?.g > 0).length;
-  rebuildFiles(); refresh(); busy(null);
-  toast(`+ ${list.length} photos${known ? ` · ${known} already ranked` : ''}`);
-  setTimeout(() => keepPhotos(list, `Gallery ${n}`), 1500);   // after the toast; originals are used this session, copies next time
+  const have = new Set(FOLDERS.filter(F => F.gallery && F.files).flatMap(F => F.files.map(x => x.key))), fresh = [];
+  for(const x of list) if(!have.has(x.key)){ have.add(x.key); fresh.push(x); }   // every photo once, even if picked again
+  const again = list.length - fresh.length;
+  busy(null);
+  if(!fresh.length){ toast(`All ${list.length} already in your library`); return; }
+  FOLDERS.push({name: `Gallery ${n}`, on: true, files: fresh, locked: false, gallery: true});
+  const known = fresh.filter(x => DB.img[x.key]?.g > 0).length;
+  rebuildFiles(); refresh();
+  toast(`+ ${fresh.length} new${again ? ` · ${again} already in your library` : ''}${known ? ` · ${known} already ranked` : ''}`);
+  setTimeout(() => keepPhotos(fresh, `Gallery ${n}`), 1500);   // after the toast; originals are used this session, copies next time
 };
 async function addDirHandles(hs){
   let n = 0, imgs = 0, again = 0;
@@ -2436,7 +2492,7 @@ $('modal').onclick = async ev => {
   else if(t.dataset.frem){
     if(F.gallery && !confirm(`Remove ${F.name}? Its saved photo copies are deleted from this device. Rankings stay.`)) return;
     FOLDERS.splice(FOLDERS.indexOf(F), 1); persistFolders(); rebuildFiles(); refresh();
-    if(F.gallery){ const keys = new Set(F.files.map(x => x.key)); (async () => { const gone = (await phAll()).filter(r => r.g === F.name && keys.has(r.k)).map(r => r.k); await phDel(gone); KEPT_N = Math.max(0, KEPT_N - gone.length); })(); }
+    if(F.gallery){ const keys = new Set(F.files.map(x => x.key)); (async () => { const gone = (await phAll()).filter(r => r.g === F.name && keys.has(r.k)).map(r => r.k); await phDel(gone); gone.forEach(k => PRINTS.delete(k)); KEPT_N = Math.max(0, KEPT_N - gone.length); })(); }
   }
   if(MODAL_KIND === 'settings') openSettings();
 };
