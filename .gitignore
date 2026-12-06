@@ -1,0 +1,15 @@
+# Never commit personal data: rankings (contain file names), backups, photos, videos
+ranker-data*.json
+*backup*.json
+*.jpg
+*.jpeg
+*.heic
+*.heif
+*.webp
+*.gif
+*.avif
+*.bmp
+*.mov
+*.mp4
+*.m4v
+*.webm
